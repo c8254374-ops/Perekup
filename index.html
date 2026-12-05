@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>АвтоПерекуп</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#f9c22b">
+<link rel="icon" href="icon-192.png">
+<style>
+  body { font-family: Arial, sans-serif; background: #1e1e2e; color: #eee; margin: 0; padding: 20px; }
+  h1 { text-align: center; color: #f9c22b; }
+  #stats { display: flex; justify-content: center; gap: 30px; font-size: 18px; margin-bottom: 15px; }
+  #stats span { color: #7ee787; }
+  .panel { background: #2a2a3d; border-radius: 10px; padding: 15px; margin: 10px auto; max-width: 800px; }
+  .panel h2 { margin-top: 0; color: #f9c22b; font-size: 18px; }
+  .car { border: 1px solid #444; border-radius: 8px; padding: 10px; margin: 8px 0; display: flex; justify-content: space-between; align-items: center; background: #34344a; }
+  button { background: #f9c22b; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: bold; }
+  button:hover { background: #ffd75e; }
+  button.red { background: #ff6b6b; color: #fff; }
+  #log { max-height: 150px; overflow-y: auto; font-size: 14px; color: #aaa; }
+  #win { display: none; text-align: center; font-size: 22px; color: #7ee787; }
+</style>
+</head>
+<body>
+<h1>&#128663; АвтоПерекуп</h1>
+<div id="stats">
+  <div>&#128176; Деньги: <span id="money"></span> &#8381;</div>
+  <div>&#128197; День: <span id="day"></span></div>
+  <div>&#127942; Продано: <span id="sold"></span></div>
+</div>
+<div id="win">&#127881; ПОБЕДА! Ты перекупил последнюю машину и стал королём авторынка!</div>
+
+<div class="panel">
+  <h2>Рынок (можно купить)</h2>
+  <div id="market"></div>
+  <button onclick="nextDay()">&#128197; Следующий день (рынок обновится)</button>
+</div>
+
+<div class="panel">
+  <h2>Твой гараж</h2>
+  <div id="garage"></div>
+</div>
+
+<div class="panel">
+  <h2>Дневник</h2>
+  <div id="log"></div>
+</div>
+
+<script>
+let money = 50000, day = 1, sold = 0; // <-- СТАРТОВАЯ СУММА ДЕНЕГ, меняй здесь
+const TOTAL = 10; // всего машин в игре
+
+const BRANDS = [
+  {name:"Жигули 2106", min:15000, max:45000},
+  {name:"Лада Гранта", min:60000, max:120000},
+  {name:"Волга 3110", min:40000, max:90000},
+  {name:"Toyota Corolla", min:250000, max:500000},
+  {name:"Hyundai Solaris", min:400000, max:700000},
+  {name:"BMW 5 (бэха)", min:500000, max:1200000},
+  {name:"Mercedes E-class", min:700000, max:1500000},
+  {name:"Lexus LX570", min:2000000, max:4000000},
+];
+
+const rand = (a,b) => Math.floor(a + Math.random()*(b-a+1));
+const fmt = n => n.toLocaleString("ru-RU");
+
+let market = [], garage = [];
+
+function makeCar() {
+  const b = BRANDS[rand(0, BRANDS.length-1)];
+  const price = rand(b.min, b.max);
+  const condition = rand(20, 100); // % состояния
+  const ask = Math.round(price * (0.7 + condition/250));
+  return {brand:b.name, condition, ask, spent:0};
+}
+
+function resaleValue(car) {
+  const b = BRANDS.find(x => x.name === car.brand);
+  return Math.round((b.min + b.max)/2 * car.condition/100);
+}
+
+function repairCost(car) {
+  return Math.round(((100 - car.condition) * 1500) * rand(80,120)/100);
+}
+
+function render() {
+  document.getElementById("money").textContent = fmt(money);
+  document.getElementById("day").textContent = day;
+  document.getElementById("sold").textContent = sold + "/" + TOTAL;
+
+  document.getElementById("market").innerHTML = market.length
+    ? market.map((c,i) => `<div class="car">
+        <div><b>${c.brand}</b> · состояние ${c.condition}% · продавец просит ${fmt(c.ask)} ₽</div>
+        <button onclick="buy(${i})">Купить</button></div>`).join("")
+    : "Рынок пуст. Обнови день!";
+
+  document.getElementById("garage").innerHTML = garage.length
+    ? garage.map((c,i) => {
+        const fix = repairCost(c), value = resaleValue(c);
+        return `<div class="car">
+          <div><b>${c.brand}</b> · состояние ${c.condition}% · вложено ${fmt(c.spent)} ₽ ·
+          ремонт за ${fmt(fix)} ₽ · можно продать за ~${fmt(value)} ₽</div>
+          <div>
+            ${c.condition < 100 ? `<button onclick="repair(${i})">Ремонт</button> ` : ""}
+            <button class="red" onclick="sell(${i})">Продать</button>
+          </div></div>`;
+      }).join("")
+    : "Гараж пуст.";
+
+  if (sold >= TOTAL) {
+    document.getElementById("win").style.display = "block";
+  }
+}
+
+function buy(i) {
+  const c = market[i];
+  if (money < c.ask) { addLog("&#10060; Не хватает денег на " + c.brand); return; }
+  money -= c.ask;
+  c.spent += c.ask;
+  garage.push(c);
+  market.splice(i, 1);
+  addLog(`&#9989; Купил ${c.brand} за ${fmt(c.ask)} ₽`);
+  render();
+}
+
+function repair(i) {
+  const c = garage[i], cost = repairCost(c);
+  if (money < cost) { addLog("&#10060; Нет денег на ремонт"); return; }
+  money -= cost;
+  c.spent += cost;
+  c.condition = 100;
+  addLog(`&#128295; Отремонтировал ${c.brand} за ${fmt(cost)} ₽`);
+  render();
+}
+
+function sell(i) {
+  const c = garage[i];
+  const price = resaleValue(c);
+  const profit = price - c.spent;
+  money += price;
+  sold++;
+  garage.splice(i, 1);
+  addLog(`&#128176; Продал ${c.brand} за ${fmt(price)} ₽ (прибыль ${fmt(profit)} ₽)`);
+  if (sold >= TOTAL) addLog("&#127881; Последняя машина продана. Ты выиграл!");
+  render();
+}
+
+function nextDay() {
+  day++;
+  market = [];
+  const n = rand(2, 4);
+  for (let k = 0; k < n; k++) market.push(makeCar());
+  if (day % 3 === 0) {
+    const spend = rand(5000, 15000);
+    money -= spend;
+    addLog(`&#128176; Расходы на аренду площадки: -${fmt(spend)} ₽`);
+  }
+  addLog(`&#128197; День ${day}. На рынке ${n} машин.`);
+  render();
+}
+
+function addLog(t) {
+  const log = document.getElementById("log");
+  log.innerHTML = "<div>" + t + "</div>" + log.innerHTML;
+}
+
+nextDay();
+
+// Регистрация service worker — чтобы игра работала как приложение
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
